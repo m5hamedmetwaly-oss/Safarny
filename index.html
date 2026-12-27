@@ -24,6 +24,8 @@ button{font-weight:700}
 nav{position:fixed;bottom:0;inset-inline:0;display:flex;gap:6px;background:var(--card);padding:6px 10px calc(8px + env(safe-area-inset-bottom))}
 .contact a{display:block;margin-top:8px;padding:12px;border-radius:16px;background:var(--card);color:inherit;text-decoration:none;font-weight:700}
 .contact i{margin-inline-end:10px;font-size:1.3rem}
+.ad img,.ad video,.ad iframe{width:100%;border:0;border-radius:14px;display:block}
+.ad iframe{aspect-ratio:16/9}
 #msg{font-weight:700;text-align:center}
 </style></head><body><main>
 <h1>سفرني</h1><div id="view"></div><p id="msg" role="status"></p>
@@ -45,19 +47,28 @@ const ADMIN="m5hamedmetwaly@gmail.com"; // اكتب إيميلك هنا
 const auth=getAuth(app),db=getFirestore(app);
 
 const unis=["جامعة سيناء","جامعة بدر","جامعة الجلالة"];
-const places=[...unis,..."القاهرة,الجيزة,الإسكندرية,القليوبية,الدقهلية,الشرقية,الغربية,المنوفية,البحيرة,كفر الشيخ,دمياط,بورسعيد,الإسماعيلية,السويس,شمال سيناء,جنوب سيناء,الفيوم,بني سويف,المنيا,أسيوط,سوهاج,قنا,الأقصر,أسوان,البحر الأحمر,الوادي الجديد,مطروح".split(",")];
+const govs=[..."القاهرة,الجيزة,الإسكندرية,القليوبية,الدقهلية,الشرقية,الغربية,المنوفية,البحيرة,كفر الشيخ,دمياط,بورسعيد,الإسماعيلية,السويس,شمال سيناء,جنوب سيناء,الفيوم,بني سويف,المنيا,أسيوط,سوهاج,قنا,الأقصر,أسوان,البحر الأحمر,الوادي الجديد,مطروح".split(",")];
 const singles=[3,6,9,12];
 let cfg={extra:40,trips:[{time:"7:00 الصبح",price:150,driver:"محمود السيد"},{time:"12:00 الضهر",price:170,driver:"أحمد عبد الله"},{time:"5:00 العصر",price:160,driver:"كريم حسن"}]};
 // أرقام التواصل: اكتب أرقامك هنا
 const WHATSAPP="201094513309"; // بكود مصر 20 ومن غير +
 const PHONE="01094513309";
 let user=null;
+const getUnis=()=>cfg.unis?.length?cfg.unis:unis;
 const $=id=>document.getElementById(id);
 const say=t=>$("msg").textContent=t;
 const isAdmin=()=>user?.email===ADMIN;
 function el(tag,text="",parent=$("view")){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 function btn(text,fn,parent,cls=""){const b=el("button",text,parent);b.className=cls;b.onclick=async()=>{try{await fn()}catch(e){say("حصل خطأ: "+(e.code||e.message))}};return b}
 function input(ph,val="",parent){const i=el("input","",parent);i.placeholder=ph;i.value=val;return i}
+function showAd(t){
+  const c=el("div");c.className="card ad";
+  const yt=t.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/))([\w-]{11})/);
+  if(yt){const f=el("iframe","",c);f.src="https://www.youtube.com/embed/"+yt[1];f.allowFullscreen=true}
+  else if(/\.(jpe?g|png|gif|webp)(\?.*)?$/i.test(t))el("img","",c).src=t;
+  else if(/\.(mp4|mov|webm)(\?.*)?$/i.test(t)){const v=el("video","",c);v.muted=v.autoplay=v.loop=v.playsInline=v.controls=true;v.src=t}
+  else c.textContent=t;
+}
 function press(box,b){box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))}
 async function go(page){
   $("view").textContent="";say("");press($("nav"),$("nav").querySelector("[data-p="+page+"]"));
@@ -65,9 +76,9 @@ async function go(page){
 }
 const pages={
 home(){
-  if(cfg.ads?.length){el("h2","الإعلانات");for(const t of cfg.ads){const c=el("div",t);c.className="card"}}
+  if(cfg.ads?.length){el("h2","الإعلانات");for(const t of cfg.ads)showAd(t)}
   el("h2","رايح أنهي جامعة؟");const g=el("div");g.className="grid";
-  for(const u of unis)btn(u,()=>route(u),g);
+  for(const u of getUnis())btn(u,()=>route(u),g);
   el("h2","التواصل والشكاوي");const c=el("div");c.className="contact";
   const link=(href,icon,text)=>{const a=el("a","",c);a.href=href;el("i","",a).className=icon;a.append(text)};
   link("https://wa.me/"+WHATSAPP,"fa-brands fa-whatsapp","واتساب");
@@ -101,21 +112,22 @@ account(){
 },
 admin(){
   el("h2","لوحة المدير");const rows=[];
-  const row=t=>{const c=el("div","",box);c.className="card";const u=el("select","",c);u.add(new Option("كل الجامعات",""));for(const n of unis)u.add(new Option(n));u.add(new Option("موقوفة","off"));u.value=t.uni||"";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u])};
+  const row=t=>{const c=el("div","",box);c.className="card";const u=el("select","",c);u.add(new Option("كل الجامعات",""));for(const n of getUnis())u.add(new Option(n));if(t.uni&&t.uni!=="off"&&!getUnis().includes(t.uni))u.add(new Option(t.uni));u.add(new Option("موقوفة","off"));u.value=t.uni||"";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u])};
   const box=el("div");cfg.trips.forEach(row);
   btn("ضيف رحلة",()=>row({time:"",price:"",driver:""}));
-  el("p","الإعلانات (كل سطر إعلان)");const ads=el("textarea");ads.rows=4;ads.value=(cfg.ads||[]).join("\n");
+  el("p","الجامعات (كل سطر جامعة)");const un=el("textarea");un.rows=5;un.value=getUnis().join("\n");
+  el("p","الإعلانات (كل سطر: كلام، أو اسم ملف صورة/فيديو، أو لينك يوتيوب)");const ads=el("textarea");ads.rows=4;ads.value=(cfg.ads||[]).join("\n");
   el("p","زيادة الكرسي الفردي");const x=input("",cfg.extra);
   btn("احفظ",async()=>{
     const trips=rows.map(([a,b,c,d,u])=>({time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value}));
     if(trips.some(t=>!t.time||!(t.price>0)||!t.driver))return say("كمّل بيانات كل رحلة.");
-    const next={trips,extra:Number(x.value)||0,ads:ads.value.split("\n").map(a=>a.trim()).filter(Boolean)};
-    await setDoc(doc(db,"config","main"),next);cfg=next;say("اتحفظ.");
+    const next={unis:[...new Set(un.value.split("\n").map(a=>a.trim()).filter(Boolean))],trips,extra:Number(x.value)||0,ads:ads.value.split("\n").map(a=>a.trim()).filter(Boolean)};
+    await setDoc(doc(db,"config","main"),next);cfg=next;await go("admin");say("اتحفظ.");
   },undefined,"go");
 }};
 function route(uni){
   $("view").textContent="";say("");el("h2",uni);
-  const pick=(label,val)=>{el("p",label);const s=el("select");for(const p of places)s.add(new Option(p));s.value=val;return s};
+  const pick=(label,val)=>{el("p",label);const s=el("select");for(const p of [...getUnis(),...govs])s.add(new Option(p));s.value=val;return s};
   const from=pick("من","القاهرة"),to=pick("إلى",uni);
   el("p","يوم السفر");const date=input("");date.type="date";
   date.min=date.value=new Date().toLocaleDateString("en-CA");
