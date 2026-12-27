@@ -49,7 +49,7 @@ const auth=getAuth(app),db=getFirestore(app);
 const unis=["جامعة سيناء","جامعة بدر","جامعة الجلالة"];
 const govs=[..."القاهرة,الجيزة,الإسكندرية,القليوبية,الدقهلية,الشرقية,الغربية,المنوفية,البحيرة,كفر الشيخ,دمياط,بورسعيد,الإسماعيلية,السويس,شمال سيناء,جنوب سيناء,الفيوم,بني سويف,المنيا,أسيوط,سوهاج,قنا,الأقصر,أسوان,البحر الأحمر,الوادي الجديد,مطروح".split(",")];
 const singles=[3,6,9,12];
-let cfg={extra:40,trips:[{time:"7:00 الصبح",price:150,driver:"محمود السيد"},{time:"12:00 الضهر",price:170,driver:"أحمد عبد الله"},{time:"5:00 العصر",price:160,driver:"كريم حسن"}]};
+let cfg={extra:40,trips:[]};
 // أرقام التواصل: اكتب أرقامك هنا
 const WHATSAPP="201094513309"; // بكود مصر 20 ومن غير +
 const PHONE="01094513309";
@@ -108,6 +108,7 @@ account(){
   if(!user)return btn("ادخل بحساب Google",()=>signInWithPopup(auth,new GoogleAuthProvider()),undefined,"go");
   el("p",user.displayName+"، "+user.email);
   if(isAdmin())btn("لوحة المدير",()=>go("admin"));
+  if(cfg.trips.some(t=>t.demail===user.email))btn("صفحة السواق",driverPage,undefined,"go");
   btn("خروج",()=>signOut(auth));
 },
 async admin(){
@@ -152,19 +153,37 @@ async function adminUni(uni){
   const row=(t,i)=>{
     const c=el("div","",box);c.className="card";
     const u=el("select","",c);u.add(new Option(uni,uni));u.add(new Option("كل الجامعات",""));u.add(new Option("موقوفة","off"));u.value=t.uni??uni;
-    rows.push({i,f:[input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u]});
+    const item={i,c,gone:false,f:[input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u,input("إيميل السواق (Gmail)",t.demail||"",c)]};rows.push(item);
+    btn("امسح الرحلة",()=>{item.gone=true;c.hidden=true;say("اضغط «احفظ المواعيد» عشان المسح يتأكد.")},c);
   };
-  cfg.trips.forEach((t,i)=>{if(!t.uni||t.uni===uni)row(t,i)});
-  btn("ضيف ميعاد جديد",()=>row({time:"",price:"",driver:"",uni},null));
+  cfg.trips.forEach((t,i)=>{if(!t.deleted&&(!t.uni||t.uni===uni||t.uni==="off"))row(t,i)});
+  btn("امسح كل الرحلات اللي هنا",()=>{for(const r of rows){r.gone=true;r.c.hidden=true}say("اضغط «احفظ المواعيد» للتأكيد، أو ارجع من غير حفظ.")});
+  btn("ضيف رحلة",()=>row({time:"",price:"",driver:"",uni},null));
   btn("احفظ المواعيد",async()=>{
     const trips=[...cfg.trips];
-    for(const {i,f:[a,b,c,d,u]} of rows){
-      const t={time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value};
+    for(const {i,gone,f:[a,b,c,d,u,e]} of rows){
+      if(gone){if(i!==null)trips[i]={...trips[i],uni:"off",demail:"",deleted:true};continue}
+      const t={time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value,demail:e.value.trim().toLowerCase()};
       if(!t.time||!(t.price>0)||!t.driver)return say("كمّل الموعد والسعر واسم السواق.");
       if(i===null)trips.push(t);else trips[i]=t;
     }
     await saveCfg({trips});await adminUni(uni);say("اتحفظ.");
   },undefined,"go");
+}
+async function driverPage(){
+  const today=new Date().toLocaleDateString("en-CA");
+  const snap=await getDocs(query(collection(db,"bookings"),where("demail","==",user.email)));
+  const list=snap.docs.map(d=>d.data()).filter(b=>b.date>=today);
+  $("view").textContent="";say("");el("h2","رحلاتي كسواق");
+  btn("تحديث",driverPage);
+  if(!list.length)el("p","لسه مفيش ركاب.");
+  const groups={};
+  for(const b of list)(groups[[b.date,b.i,b.from,b.to].join("|")]??=[]).push(b);
+  for(const k of Object.keys(groups).sort()){
+    const g=groups[k].sort((x,y)=>x.seat-y.seat),f=g[0],c=el("div");c.className="card";
+    el("strong",f.date+"، "+f.time,c);el("p","من "+f.from+" إلى "+f.to,c);el("p","الركاب "+g.length+" من 14",c);
+    for(const b of g){const a=el("a","كرسي "+b.seat+": "+(b.name||"بدون اسم")+"، "+b.phone,c);a.href="tel:"+b.phone;a.style.display="block"}
+  }
 }
 function route(uni){
   $("view").textContent="";say("");el("h2",uni);
@@ -197,7 +216,7 @@ async function draw(r,box){
     if(!seat||!/^01\d{9}$/.test(phone.value))return say("اختار كرسي واكتب رقم موبايل صحيح.");
     const id=key+"|"+seat,w=writeBatch(db);
     w.set(doc(db,"seats",id),{uid:user.uid,key,seat});
-    w.set(doc(db,"bookings",id),{...r,uid:user.uid,name:user.displayName||"",phone:phone.value,seat,time:t.time,driver:t.driver,price:price(seat),ref:Date.now()});
+    w.set(doc(db,"bookings",id),{...r,uid:user.uid,name:user.displayName||"",phone:phone.value,seat,time:t.time,driver:t.driver,demail:t.demail||"",price:price(seat),ref:Date.now()});
     try{await w.commit()}catch(e){await draw(r,box);return say("الحجز ما تمش، ممكن الكرسي اتحجز. جرّب تاني.")}
     go("trips");
   },box,"go");
