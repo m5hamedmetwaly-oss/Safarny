@@ -110,21 +110,62 @@ account(){
   if(isAdmin())btn("لوحة المدير",()=>go("admin"));
   btn("خروج",()=>signOut(auth));
 },
-admin(){
-  el("h2","لوحة المدير");const rows=[];
-  const row=t=>{const c=el("div","",box);c.className="card";const u=el("select","",c);u.add(new Option("كل الجامعات",""));for(const n of getUnis())u.add(new Option(n));if(t.uni&&t.uni!=="off"&&!getUnis().includes(t.uni))u.add(new Option(t.uni));u.add(new Option("موقوفة","off"));u.value=t.uni||"";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u])};
-  const box=el("div");cfg.trips.forEach(row);
-  btn("ضيف رحلة",()=>row({time:"",price:"",driver:""}));
-  el("p","الجامعات (كل سطر جامعة)");const un=el("textarea");un.rows=5;un.value=getUnis().join("\n");
-  el("p","الإعلانات (كل سطر: كلام، أو اسم ملف صورة/فيديو، أو لينك يوتيوب)");const ads=el("textarea");ads.rows=4;ads.value=(cfg.ads||[]).join("\n");
-  el("p","زيادة الكرسي الفردي");const x=input("",cfg.extra);
-  btn("احفظ",async()=>{
-    const trips=rows.map(([a,b,c,d,u])=>({time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value}));
-    if(trips.some(t=>!t.time||!(t.price>0)||!t.driver))return say("كمّل بيانات كل رحلة.");
-    const next={unis:[...new Set(un.value.split("\n").map(a=>a.trim()).filter(Boolean))],trips,extra:Number(x.value)||0,ads:ads.value.split("\n").map(a=>a.trim()).filter(Boolean)};
-    await setDoc(doc(db,"config","main"),next);cfg=next;await go("admin");say("اتحفظ.");
-  },undefined,"go");
+async admin(){
+  if(!isAdmin())return;
+  el("h2","لوحة المدير");
+  const list=await upcoming();
+  el("p","اختار جامعة عشان تشوف مواعيدها وحجوزاتها:");
+  for(const u of getUnis())btn(u+" ("+list.filter(b=>b.to===u||b.from===u).length+" حجز)",()=>adminUni(u));
+  el("h2","إعدادات عامة");
+  btn("الإعلانات",()=>adminText("الإعلانات (كل سطر: كلام، أو اسم ملف صورة/فيديو، أو لينك يوتيوب)","ads",cfg.ads||[]));
+  btn("الجامعات",()=>adminText("الجامعات (كل سطر جامعة)","unis",getUnis()));
+  btn("زيادة الكرسي الفردي",()=>adminText("الزيادة بالجنيه","extra",[cfg.extra]));
 }};
+async function upcoming(){
+  const today=new Date().toLocaleDateString("en-CA");
+  return (await getDocs(collection(db,"bookings"))).docs.map(d=>d.data()).filter(b=>b.date>=today);
+}
+async function saveCfg(part){const next={...cfg,...part};await setDoc(doc(db,"config","main"),next);cfg=next}
+function clearView(title){$("view").textContent="";say("");btn("رجوع للوحة المدير",()=>go("admin"));el("h2",title)}
+function adminText(title,key,values){
+  clearView(title);const a=el("textarea");a.rows=8;a.value=values.join("\n");
+  btn("احفظ",async()=>{
+    const lines=a.value.split("\n").map(x=>x.trim()).filter(Boolean);
+    await saveCfg({[key]:key==="extra"?Number(lines[0])||0:[...new Set(lines)]});say("اتحفظ.");
+  },undefined,"go");
+}
+async function adminUni(uni){
+  const list=(await upcoming()).filter(b=>b.to===uni||b.from===uni);
+  clearView(uni);
+  el("h2","الحجوزات القادمة: "+list.length);
+  if(!list.length)el("p","لسه مفيش حجوزات.");
+  const groups={};
+  for(const b of list)(groups[[b.date,b.i,b.from,b.to].join("|")]??=[]).push(b);
+  for(const k of Object.keys(groups).sort()){
+    const g=groups[k].sort((x,y)=>x.seat-y.seat),f=g[0];
+    const c=el("div");c.className="card";
+    el("strong",f.date+"، "+f.time,c);el("p","من "+f.from+" إلى "+f.to+"، السواق "+f.driver,c);
+    el("p","محجوز "+g.length+" من 14",c);
+    for(const b of g)el("p","كرسي "+b.seat+": "+(b.name||"بدون اسم")+"، "+b.phone,c);
+  }
+  el("h2","مواعيد الجامعة");const box=el("div"),rows=[];
+  const row=(t,i)=>{
+    const c=el("div","",box);c.className="card";
+    const u=el("select","",c);u.add(new Option(uni,uni));u.add(new Option("كل الجامعات",""));u.add(new Option("موقوفة","off"));u.value=t.uni??uni;
+    rows.push({i,f:[input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u]});
+  };
+  cfg.trips.forEach((t,i)=>{if(!t.uni||t.uni===uni)row(t,i)});
+  btn("ضيف ميعاد جديد",()=>row({time:"",price:"",driver:"",uni},null));
+  btn("احفظ المواعيد",async()=>{
+    const trips=[...cfg.trips];
+    for(const {i,f:[a,b,c,d,u]} of rows){
+      const t={time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value};
+      if(!t.time||!(t.price>0)||!t.driver)return say("كمّل الموعد والسعر واسم السواق.");
+      if(i===null)trips.push(t);else trips[i]=t;
+    }
+    await saveCfg({trips});await adminUni(uni);say("اتحفظ.");
+  },undefined,"go");
+}
 function route(uni){
   $("view").textContent="";say("");el("h2",uni);
   const pick=(label,val)=>{el("p",label);const s=el("select");for(const p of [...getUnis(),...govs])s.add(new Option(p));s.value=val;return s};
