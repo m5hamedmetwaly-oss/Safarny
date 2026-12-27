@@ -82,6 +82,8 @@ async trips(){
     const t=s.data(),c=el("div");c.className="card";
     el("h2","كرسي رقم "+t.seat,c);el("p","من "+t.from+" إلى "+t.to,c);
     el("p",t.date+"، "+t.time+"، السواق: "+t.driver+"، "+t.price+" جنيه",c);
+    const ph=cfg.trips[t.i]?.driver===t.driver&&cfg.trips[t.i].dphone;
+    if(ph){const a=el("a","رقم السواق: "+ph,c);a.href="tel:"+ph;a.style.display="block"}
     if(isAdmin()){
       el("p",t.name+"، "+t.phone,c);
       btn("إلغاء الحجز",async()=>{if(c.dataset.sure){const w=writeBatch(db);w.delete(s.ref);w.delete(doc(db,"seats",s.id));await w.commit();go("trips")}else{c.dataset.sure=1;say("اضغط تاني لتأكيد الإلغاء.")}},c);
@@ -98,12 +100,12 @@ account(){
 },
 admin(){
   el("h2","لوحة المدير");const rows=[];
-  const row=t=>{const c=el("div","",box);c.className="card";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("السواق",t.driver,c)])};
+  const row=t=>{const c=el("div","",box);c.className="card";const u=el("select","",c);u.add(new Option("كل الجامعات",""));for(const n of unis)u.add(new Option(n));u.add(new Option("موقوفة","off"));u.value=t.uni||"";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u])};
   const box=el("div");cfg.trips.forEach(row);
   btn("ضيف رحلة",()=>row({time:"",price:"",driver:""}));
   el("p","زيادة الكرسي الفردي");const x=input("",cfg.extra);
   btn("احفظ",async()=>{
-    const trips=rows.map(([a,b,c])=>({time:a.value.trim(),price:Number(b.value),driver:c.value.trim()}));
+    const trips=rows.map(([a,b,c,d,u])=>({time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value}));
     if(trips.some(t=>!t.time||!(t.price>0)||!t.driver))return say("كمّل بيانات كل رحلة.");
     const next={trips,extra:Number(x.value)||0};
     await setDoc(doc(db,"config","main"),next);cfg=next;say("اتحفظ.");
@@ -116,8 +118,9 @@ function route(uni){
   el("p","يوم السفر");const date=input("");date.type="date";
   date.min=date.value=new Date().toLocaleDateString("en-CA");
   const list=el("div"),seats=el("div");
+  if(!cfg.trips.some(t=>!t.uni||t.uni===uni))say("لسه مفيش رحلات للجامعة دي.");
   from.onchange=to.onchange=date.onchange=()=>{seats.textContent="";press(list,null)};
-  cfg.trips.forEach((t,i)=>{const b=btn(t.time+"، "+t.driver+"، من "+t.price+" جنيه",()=>{
+  cfg.trips.forEach((t,i)=>{if(t.uni&&t.uni!==uni)return;const b=btn(t.time+"، "+t.driver+"، من "+t.price+" جنيه",()=>{
     press(list,b);return draw({from:from.value,to:to.value,date:date.value,i},seats)},list)});
 }
 async function draw(r,box){
@@ -129,7 +132,7 @@ async function draw(r,box){
   box.textContent="";
   let seat=0;const price=n=>t.price+(singles.includes(n)?cfg.extra:0);
   el("h2","اختار الكرسي",box);const bus=el("div","",box);bus.className="bus card";
-  el("div","السواق",bus);
+  el("div","السواق "+t.driver,bus);
   for(let n=1;n<=14;n++){
     const b=btn(n,()=>{seat=n;press(bus,b);say("كرسي "+n+": "+price(n)+" جنيه")},bus,singles.includes(n)?"single":"");
     b.disabled=taken.includes(n);
