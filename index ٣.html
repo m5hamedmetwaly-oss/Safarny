@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سفرني</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{color-scheme:light dark;--card:light-dark(#fff,#1a1d35);--bg:light-dark(#f4f5fb,#0f1122)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:16px/1.6 Cairo,Tahoma,sans-serif}
+main{max-width:460px;margin:auto;padding:14px 14px 110px}
+h1{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;text-align:center;border-radius:24px;padding:18px;margin:0}
+button,input,select{font:inherit;background:var(--card);color:inherit;border:1px solid #8884;border-radius:16px;padding:12px;width:100%;margin-top:8px}
+button{font-weight:700}
+.go,nav [aria-pressed=true]{background:#4f46e5;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.bus{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.single{border:3px solid #f2b217}
+.bus button:disabled{opacity:.3}
+.bus [aria-pressed=true]{background:#f2b217;color:#000}
+.card{background:var(--card);border-radius:20px;padding:14px;margin-top:12px;text-align:center}
+.qr{width:152px;margin:auto;padding:12px;background:#fff}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;gap:6px;background:var(--card);padding:6px 10px calc(8px + env(safe-area-inset-bottom))}
+.contact a{display:block;margin-top:8px;padding:12px;border-radius:16px;background:var(--card);color:inherit;text-decoration:none;font-weight:700}
+.contact i{margin-inline-end:10px;font-size:1.3rem}
+#msg{font-weight:700;text-align:center}
+</style></head><body><main>
+<h1>سفرني</h1><div id="view"></div><p id="msg" role="status"></p>
+</main><nav id="nav"></nav>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,getDocs,collection,query,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app=initializeApp({
+  apiKey:"AIzaSyBRy1waBEh_K0H0HfJCCSKtGZXo8eTLZAg",
+  authDomain:"safarny-11833.firebaseapp.com",
+  projectId:"safarny-11833",
+  storageBucket:"safarny-11833.firebasestorage.app",
+  messagingSenderId:"1080379981398",
+  appId:"1:1080379981398:web:0a3a9762cfc49502aa05f7"
+});
+const ADMIN="m5hamedmetwaly@gmail.com"; // اكتب إيميلك هنا
+const auth=getAuth(app),db=getFirestore(app);
+
+const unis=["جامعة سيناء","جامعة بدر","جامعة الجلالة"];
+const places=[...unis,..."القاهرة,الجيزة,الإسكندرية,القليوبية,الدقهلية,الشرقية,الغربية,المنوفية,البحيرة,كفر الشيخ,دمياط,بورسعيد,الإسماعيلية,السويس,شمال سيناء,جنوب سيناء,الفيوم,بني سويف,المنيا,أسيوط,سوهاج,قنا,الأقصر,أسوان,البحر الأحمر,الوادي الجديد,مطروح".split(",")];
+const singles=[3,6,9,12];
+let cfg={extra:40,trips:[{time:"7:00 الصبح",price:150,driver:"محمود السيد"},{time:"12:00 الضهر",price:170,driver:"أحمد عبد الله"},{time:"5:00 العصر",price:160,driver:"كريم حسن"}]};
+// أرقام التواصل: اكتب أرقامك هنا
+const WHATSAPP="201094513309"; // بكود مصر 20 ومن غير +
+const PHONE="01094513309";
+let user=null;
+const $=id=>document.getElementById(id);
+const say=t=>$("msg").textContent=t;
+const isAdmin=()=>user?.email===ADMIN;
+function el(tag,text="",parent=$("view")){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function btn(text,fn,parent,cls=""){const b=el("button",text,parent);b.className=cls;b.onclick=async()=>{try{await fn()}catch(e){say("حصل خطأ: "+(e.code||e.message))}};return b}
+function input(ph,val="",parent){const i=el("input","",parent);i.placeholder=ph;i.value=val;return i}
+function press(box,b){box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))}
+async function go(page){
+  $("view").textContent="";say("");press($("nav"),$("nav").querySelector("[data-p="+page+"]"));
+  try{await pages[page]()}catch(e){say("حصل خطأ: "+(e.code||e.message))}
+}
+const pages={
+home(){
+  el("h2","رايح أنهي جامعة؟");const g=el("div");g.className="grid";
+  for(const u of unis)btn(u,()=>route(u),g);
+  el("h2","التواصل والشكاوي");const c=el("div");c.className="contact";
+  const link=(href,icon,text)=>{const a=el("a","",c);a.href=href;el("i","",a).className=icon;a.append(text)};
+  link("https://wa.me/"+WHATSAPP,"fa-brands fa-whatsapp","واتساب");
+  link("tel:"+PHONE,"fa-solid fa-phone","اتصل بينا");
+},
+async trips(){
+  el("h2",isAdmin()?"كل الحجوزات":"رحلاتي");
+  if(!user)return say("ادخل من «حسابي» الأول.");
+  const all=collection(db,"bookings");
+  const snap=await getDocs(isAdmin()?all:query(all,where("uid","==",user.uid)));
+  if(snap.empty)el("p","لسه مفيش رحلات.");
+  snap.forEach(s=>{
+    const t=s.data(),c=el("div");c.className="card";
+    el("h2","كرسي رقم "+t.seat,c);el("p","من "+t.from+" إلى "+t.to,c);
+    el("p",t.date+"، "+t.time+"، السواق: "+t.driver+"، "+t.price+" جنيه",c);
+    if(isAdmin()){
+      el("p",t.name+"، "+t.phone,c);
+      btn("إلغاء الحجز",async()=>{if(c.dataset.sure){const w=writeBatch(db);w.delete(s.ref);w.delete(doc(db,"seats",s.id));await w.commit();go("trips")}else{c.dataset.sure=1;say("اضغط تاني لتأكيد الإلغاء.")}},c);
+    }
+    const q=el("div","",c);q.className="qr";new QRCode(q,{text:"SAFARNY-"+t.ref,width:128,height:128});
+  });
+},
+account(){
+  el("h2","حسابي");
+  if(!user)return btn("ادخل بحساب Google",()=>signInWithPopup(auth,new GoogleAuthProvider()),undefined,"go");
+  el("p",user.displayName+"، "+user.email);
+  if(isAdmin())btn("لوحة المدير",()=>go("admin"));
+  btn("خروج",()=>signOut(auth));
+},
+admin(){
+  el("h2","لوحة المدير");const rows=[];
+  const row=t=>{const c=el("div","",box);c.className="card";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("السواق",t.driver,c)])};
+  const box=el("div");cfg.trips.forEach(row);
+  btn("ضيف رحلة",()=>row({time:"",price:"",driver:""}));
+  el("p","زيادة الكرسي الفردي");const x=input("",cfg.extra);
+  btn("احفظ",async()=>{
+    const trips=rows.map(([a,b,c])=>({time:a.value.trim(),price:Number(b.value),driver:c.value.trim()}));
+    if(trips.some(t=>!t.time||!(t.price>0)||!t.driver))return say("كمّل بيانات كل رحلة.");
+    const next={trips,extra:Number(x.value)||0};
+    await setDoc(doc(db,"config","main"),next);cfg=next;say("اتحفظ.");
+  },undefined,"go");
+}};
+function route(uni){
+  $("view").textContent="";say("");el("h2",uni);
+  const pick=(label,val)=>{el("p",label);const s=el("select");for(const p of places)s.add(new Option(p));s.value=val;return s};
+  const from=pick("من","القاهرة"),to=pick("إلى",uni);
+  el("p","يوم السفر");const date=input("");date.type="date";
+  date.min=date.value=new Date().toLocaleDateString("en-CA");
+  const list=el("div"),seats=el("div");
+  from.onchange=to.onchange=date.onchange=()=>{seats.textContent="";press(list,null)};
+  cfg.trips.forEach((t,i)=>{const b=btn(t.time+"، "+t.driver+"، من "+t.price+" جنيه",()=>{
+    press(list,b);return draw({from:from.value,to:to.value,date:date.value,i},seats)},list)});
+}
+async function draw(r,box){
+  box.textContent="";say("");
+  if(!user)return say("ادخل من «حسابي» الأول.");
+  if(r.from===r.to||!r.date)return say("راجع «من» و«إلى» واليوم.");
+  const t=cfg.trips[r.i],key=[r.to,r.from,r.date,r.i].join("|");
+  const taken=(await getDocs(query(collection(db,"seats"),where("key","==",key)))).docs.map(d=>d.data().seat);
+  box.textContent="";
+  let seat=0;const price=n=>t.price+(singles.includes(n)?cfg.extra:0);
+  el("h2","اختار الكرسي",box);const bus=el("div","",box);bus.className="bus card";
+  el("div","السواق",bus);
+  for(let n=1;n<=14;n++){
+    const b=btn(n,()=>{seat=n;press(bus,b);say("كرسي "+n+": "+price(n)+" جنيه")},bus,singles.includes(n)?"single":"");
+    b.disabled=taken.includes(n);
+  }
+  const phone=input("رقم الموبايل","",box);phone.type="tel";
+  btn("احجز",async()=>{
+    if(!seat||!/^01\d{9}$/.test(phone.value))return say("اختار كرسي واكتب رقم موبايل صحيح.");
+    const id=key+"|"+seat,w=writeBatch(db);
+    w.set(doc(db,"seats",id),{uid:user.uid,key,seat});
+    w.set(doc(db,"bookings",id),{...r,uid:user.uid,name:user.displayName||"",phone:phone.value,seat,time:t.time,driver:t.driver,price:price(seat),ref:Date.now()});
+    try{await w.commit()}catch(e){await draw(r,box);return say("الحجز ما تمش، ممكن الكرسي اتحجز. جرّب تاني.")}
+    go("trips");
+  },box,"go");
+}
+for(const [p,t] of [["home","الرئيسية"],["trips","رحلاتي"],["account","حسابي"]])btn(t,()=>go(p),$("nav")).dataset.p=p;
+onAuthStateChanged(auth,async u=>{
+  user=u;
+  try{const s=await getDoc(doc(db,"config","main"));if(s.exists())cfg=s.data()}catch(e){}
+  go("home");
+});
+</script></body></html>
