@@ -11,7 +11,7 @@
 body{margin:0;background:var(--bg);font:16px/1.6 Cairo,Tahoma,sans-serif}
 main{max-width:460px;margin:auto;padding:14px 14px 110px}
 h1{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;text-align:center;border-radius:24px;padding:18px;margin:0}
-button,input,select{font:inherit;background:var(--card);color:inherit;border:1px solid #8884;border-radius:16px;padding:12px;width:100%;margin-top:8px}
+button,input,select,textarea{font:inherit;background:var(--card);color:inherit;border:1px solid #8884;border-radius:16px;padding:12px;width:100%;margin-top:8px}
 button{font-weight:700}
 .go,nav [aria-pressed=true]{background:#4f46e5;color:#fff}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -65,6 +65,7 @@ async function go(page){
 }
 const pages={
 home(){
+  if(cfg.ads?.length){el("h2","الإعلانات");for(const t of cfg.ads){const c=el("div",t);c.className="card"}}
   el("h2","رايح أنهي جامعة؟");const g=el("div");g.className="grid";
   for(const u of unis)btn(u,()=>route(u),g);
   el("h2","التواصل والشكاوي");const c=el("div");c.className="contact";
@@ -103,11 +104,12 @@ admin(){
   const row=t=>{const c=el("div","",box);c.className="card";const u=el("select","",c);u.add(new Option("كل الجامعات",""));for(const n of unis)u.add(new Option(n));u.add(new Option("موقوفة","off"));u.value=t.uni||"";rows.push([input("الموعد",t.time,c),input("السعر",t.price,c),input("اسم السواق",t.driver,c),input("رقم السواق",t.dphone||"",c),u])};
   const box=el("div");cfg.trips.forEach(row);
   btn("ضيف رحلة",()=>row({time:"",price:"",driver:""}));
+  el("p","الإعلانات (كل سطر إعلان)");const ads=el("textarea");ads.rows=4;ads.value=(cfg.ads||[]).join("\n");
   el("p","زيادة الكرسي الفردي");const x=input("",cfg.extra);
   btn("احفظ",async()=>{
     const trips=rows.map(([a,b,c,d,u])=>({time:a.value.trim(),price:Number(b.value),driver:c.value.trim(),dphone:d.value.trim(),uni:u.value}));
     if(trips.some(t=>!t.time||!(t.price>0)||!t.driver))return say("كمّل بيانات كل رحلة.");
-    const next={trips,extra:Number(x.value)||0};
+    const next={trips,extra:Number(x.value)||0,ads:ads.value.split("\n").map(a=>a.trim()).filter(Boolean)};
     await setDoc(doc(db,"config","main"),next);cfg=next;say("اتحفظ.");
   },undefined,"go");
 }};
